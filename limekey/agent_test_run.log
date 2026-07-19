@@ -1,0 +1,79 @@
+==================================================
+LIMEKEY AGENT END-TO-END SIMULATOR AND TEST RUNNER
+==================================================
+[IDP] Starting Mock IdP on port 9111...
+[IDP] Mock IdP is running and serving JWKS.
+[WEBHOOK] Starting step-up approval webhook server on port 9005...
+[WEBHOOK] Step-up approval webhook server is running.
+[GATEWAY] Spawning Limekey Gateway process with config: ./agent_test/limekey.config.yaml...
+[GATEWAY] Limekey Gateway spawned.
+
+==========================================
+EXECUTE TEST SCENARIOS
+==========================================
+
+>>> Scenario A: Allowed Tool (calendar.read) with valid token
+
+--- Requesting Auth for Tool: calendar.read ---
+Arguments: {"date":"2026-07-19"}
+Response Status: 200
+Response Body: {"decision":"allow"}
+
+>>> Scenario B1: Denied Tool (ledger.write) with non-finance token
+
+--- Requesting Auth for Tool: ledger.write ---
+Arguments: {"amount":1000}
+Response Status: 403
+Response Body: {"decision":"deny"}
+
+>>> Scenario B2: Allowed Tool (ledger.write) with finance-agent-01 token
+
+--- Requesting Auth for Tool: ledger.write ---
+Arguments: {"amount":1000}
+Response Status: 200
+Response Body: {"decision":"allow"}
+
+>>> Scenario C1: Step-up Gated Tool (email.send) - Webhook Approves
+
+--- Requesting Auth for Tool: email.send ---
+Arguments: {"to":"boss@acme.com","body":"Hello"}
+[WEBHOOK] Received step-up request callback: {"agentId":"support-agent-prod","principal":"usr_001","toolName":"email.send","argumentsSummary":"{\"to\":\"boss@acme.com\",\"body\":\"Hello\"}"}
+Response Status: 200
+Response Body: {"decision":"allow"}
+
+>>> Scenario C2: Step-up Gated Tool (email.send) - Webhook Denies
+
+--- Requesting Auth for Tool: email.send ---
+Arguments: {"to":"competitor@acme.com","body":"Leak"}
+[WEBHOOK] Received step-up request callback: {"agentId":"support-agent-prod","principal":"usr_001","toolName":"email.send","argumentsSummary":"{\"to\":\"competitor@acme.com\",\"body\":\"Leak\"}"}
+Response Status: 403
+Response Body: {"decision":"deny"}
+
+>>> Scenario D1: Expired Token validation attempt
+
+--- Requesting Auth for Tool: calendar.read ---
+Arguments: {}
+Response Status: 401
+Response Body: {"error":"invalid_signature","message":"token signature/issuer/expiry check failed: \"exp\" claim timestamp check failed"}
+
+>>> Scenario D2: Auth bypass / missing token header
+Response Status: 401
+Response Body: {"error":"missing_token","message":"Authorization header with Bearer token is required."}
+
+==========================================
+TEARDOWN
+==========================================
+[GATEWAY] Stopping Gateway process...
+[WEBHOOK] Stopping webhook server...
+[IDP] Stopping Mock IdP server...
+
+==========================================
+LIMEKEY AUDIT LOGS COLLECTED
+==========================================
+{"request_id":"c572b680-deed-4f77-8040-2312c93143d6","ts":"2026-07-19T09:47:03.358Z","agent_id":"support-agent-prod","principal":"usr_001","tool_name":"calendar.read","arguments_hash":"sha256:0581c9b417e5ef48191717d06d230a2893058fb9d4f84d6c6736899e0856c170","decision":"allow","matched_rule":"allow read-only calendar reads","step_up":null,"latency_ms":19}
+{"request_id":"46f7bfbe-4788-49c9-b5d7-d1956f287cfa","ts":"2026-07-19T09:47:03.371Z","agent_id":"untrusted-agent","principal":"usr_002","tool_name":"ledger.write","arguments_hash":"sha256:612612d208fb618eb2b007d2a7f8d7a1cfb511532389298f1cc33322c3094bcc","decision":"deny","matched_rule":"block ledger writes from non-finance agents","step_up":null,"latency_ms":2}
+{"request_id":"1a34c168-cbd5-4fac-944e-20e3af40aee7","ts":"2026-07-19T09:47:03.375Z","agent_id":"finance-agent-01","principal":"usr_003","tool_name":"ledger.write","arguments_hash":"sha256:612612d208fb618eb2b007d2a7f8d7a1cfb511532389298f1cc33322c3094bcc","decision":"allow","matched_rule":"allow finance agent writes","step_up":null,"latency_ms":1}
+{"request_id":"73ee682c-de2b-4c2f-8b0f-fd329f1ef6d8","ts":"2026-07-19T09:47:03.378Z","agent_id":"support-agent-prod","principal":"usr_001","tool_name":"email.send","arguments_hash":"sha256:df7f1464ad84dd198e8b5b393cc195678410f241c4ae1793b2ce92bcdda584b9","decision":"allow","matched_rule":"require approval for sends","step_up":{"requested":true,"approved":true},"latency_ms":14}
+{"request_id":"99e0a4cf-3efc-4ca0-a111-2439ac149a83","ts":"2026-07-19T09:47:03.394Z","agent_id":"support-agent-prod","principal":"usr_001","tool_name":"email.send","arguments_hash":"sha256:f8e38280aba2b9ce01114aa4e76cf5638af1cb462cd5c423d510849b3b7cc4ae","decision":"deny","matched_rule":"require approval for sends","step_up":{"requested":true,"approved":false},"latency_ms":2}
+
+All agent simulations completed.
